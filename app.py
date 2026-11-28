@@ -37,6 +37,7 @@ SALES_CURVE_CUTOFF = pd.Timestamp("2026-07-31")
 PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_DRIVE_URL = "https://drive.google.com/drive/folders/1cukgXLUaPsEDK_yD7tSwgaBFZAbiDUot?usp=drive_link"
 DEFAULT_DRIVE_FILE_IDS = {
+    "OBJETIVOS.xlsx": "1PI4e-f1Qw4jlIlMlky4Ay-LKRQGdXJuy",
     "ventadiaria.txt": "1I-vewZKeotS02twpDgSnmAbYjKT4mlXG",
     "venta anual.txt": "16-AIn2Sp0TODYXKXaM2duX2pEw4TRPAV",
     "venta junio 2026.txt": "1t3Qck9PMkvq4qp6XNynVUAGV1REP8NqD",
@@ -231,7 +232,7 @@ def resolve_google_drive_folder(secret_name: str, folder_name: str, force_refres
     target = PROJECT_ROOT / ".cloud_data" / folder_name
     refresh = force_refresh or truthy(secret_or_env("FORCE_GDRIVE_REFRESH", "false"))
     has_files = has_sales_files(target)
-    if has_files and exact_daily_files_in_folder(target) and not refresh:
+    if has_files and exact_daily_files_in_folder(target) and latest_objectives_file_in_folder(target) is not None and drive_cache_is_fresh(target) and not refresh:
         return target
 
     try:
@@ -807,6 +808,9 @@ def latest_objectives_file_in_folder(folder: Path) -> Path | None:
     ]
     if not files:
         return None
+    current_files = [path for path in files if clean_name(path.stem) == "objetivos"]
+    if current_files:
+        return max(current_files, key=lambda path: path.stat().st_mtime)
     return max(files, key=lambda path: path.stat().st_mtime)
 
 
@@ -3046,7 +3050,7 @@ def render_planner_table(title: str, focus_name: str, table: pd.DataFrame) -> No
 
 
 def default_objectives() -> pd.DataFrame:
-    return pd.DataFrame(DEFAULT_OBJECTIVES_ROWS)
+    return pd.DataFrame(columns=["seccion", "item", "OBJ VTAS"])
 
 
 def register_pdf_emoji_font() -> str | None:
@@ -3484,7 +3488,7 @@ def main() -> None:
         try:
             objectives_df, objectives_info = load_objectives(str(objectives_file), objectives_file.stat().st_mtime_ns)
         except Exception as exc:
-            st.sidebar.warning(f"No pude leer objetivos; uso objetivos de respaldo: {exc}")
+            st.sidebar.warning("No pude leer los objetivos actuales. Se muestran sin datos; no se usan metas de meses anteriores.")
 
     supervisor_objectives_info: SourceInfo | None = None
     supervisor_objectives = pd.DataFrame(columns=["seccion", "item", "OBJ VTAS"])
@@ -3543,7 +3547,7 @@ def main() -> None:
     if objectives_info is not None:
         st.sidebar.success(f"Objetivos: {objectives_info.label}")
     else:
-        st.sidebar.info("Objetivos: respaldo julio cargado hasta que agregues sensibilizacion.xlsx")
+        st.sidebar.warning("Objetivos: Sin datos. Actualiza los datos para cargar OBJETIVOS.xlsx de Drive.")
     if supervisor_objectives_info is not None:
         st.sidebar.success(f"Objetivos supervisores: {supervisor_objectives_info.label}")
     if aux_info is not None:
