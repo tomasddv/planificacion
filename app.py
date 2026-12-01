@@ -2033,6 +2033,22 @@ def window_stats(daily: pd.DataFrame, selected_date: pd.Timestamp) -> dict[int, 
     return result
 
 
+def business_window_stats(df: pd.DataFrame, daily: pd.DataFrame, selected_date: pd.Timestamp) -> dict:
+    dates = daily.loc[daily["fecha"] <= selected_date, "fecha"].sort_values()
+    result = {}
+    for window in WINDOWS:
+        window_dates = dates.tail(window)
+        result[window] = {}
+        for business in ("CZA", "UNG"):
+            sales = df.loc[df["unidad_negocio"].eq(business) & df["fecha"].isin(window_dates)]
+            if sales.empty:
+                result[window][business] = {"promedio": np.nan, "mediana": np.nan}
+                continue
+            values = sales.groupby("fecha")["hl"].sum().reindex(window_dates, fill_value=0)
+            result[window][business] = {"promedio": values.mean(), "mediana": values.median()}
+    return result
+
+
 def average_last_business_days(daily: pd.DataFrame, selected_date: pd.Timestamp, days: int) -> float:
     history = daily[daily["fecha"] <= selected_date].sort_values("fecha")
     if history.empty:
@@ -3658,13 +3674,21 @@ def main() -> None:
     business_kpi_block(filtered, selected_date, "UNG", "green", historical_filtered)
 
     st.subheader("Ventanas habiles")
+    business_windows = business_window_stats(historical_filtered, historical_daily, selected_date)
     cols = st.columns(4)
     for col, window in zip(cols, WINDOWS):
         with col:
             metric_card(
                 f"{window} dias",
                 format_hl(stats[window]["promedio"]),
-                f"Mediana {format_hl(stats[window]['mediana'])}",
+                f"Total HL · Mediana {format_hl(stats[window]['mediana'])}<br><br>"
+                + "<br>".join(
+                    f"<strong>{business}</strong>: "
+                    + (f"{format_hl(business_windows[window][business]['promedio'])} HL "
+                       f"· Mediana {format_hl(business_windows[window][business]['mediana'])}"
+                       if pd.notna(business_windows[window][business]['promedio']) else "Sin datos")
+                    for business in ("CZA", "UNG")
+                ),
                 "blue" if window == 7 else "green" if window == 14 else "orange" if window == 21 else "violet",
             )
 
