@@ -2004,6 +2004,19 @@ def combine_current_with_history(current_df: pd.DataFrame, annual_df: pd.DataFra
     return pd.concat([history, current_df.copy()], ignore_index=True)
 
 
+def combine_monthly_history(frames: list[pd.DataFrame]) -> pd.DataFrame:
+    """Newer monthly exports replace overlapping months, not individual sales rows."""
+    result = pd.DataFrame()
+    for frame in frames:
+        if frame.empty:
+            continue
+        if not result.empty:
+            periods = frame["fecha"].dt.to_period("M").unique()
+            result = result.loc[~result["fecha"].dt.to_period("M").isin(periods)]
+        result = pd.concat([result, frame], ignore_index=True)
+    return result
+
+
 def window_stats(daily: pd.DataFrame, selected_date: pd.Timestamp) -> dict[int, dict[str, float]]:
     history = daily[daily["fecha"] <= selected_date].sort_values("fecha")
     result: dict[int, dict[str, float]] = {}
@@ -3479,7 +3492,7 @@ def main() -> None:
             except Exception as exc:
                 st.sidebar.warning(f"No pude leer historico {history_file.name}: {exc}")
         if history_frames:
-            curve_history_df = pd.concat(history_frames, ignore_index=True)
+            curve_history_df = combine_monthly_history(history_frames)
 
     objectives_df = default_objectives()
     objectives_info: SourceInfo | None = None
@@ -3572,7 +3585,9 @@ def main() -> None:
     curve_filtered = apply_dimension_filters(ensure_analysis_columns(curve_base), dimension_filters)
     if curve_filtered.empty:
         curve_filtered = filtered.copy()
-    historical_filtered = combine_current_with_history(filtered, annual_filtered)
+    monthly_filtered = apply_dimension_filters(ensure_analysis_columns(curve_history_df), dimension_filters)
+    rolling_history = combine_current_with_history(monthly_filtered, annual_filtered)
+    historical_filtered = combine_current_with_history(filtered, rolling_history)
     daily = filtered.groupby("fecha", as_index=False)["hl"].sum().sort_values("fecha")
     curve_daily_actual = curve_filtered.groupby("fecha", as_index=False)["hl"].sum().sort_values("fecha")
     historical_daily = historical_filtered.groupby("fecha", as_index=False)["hl"].sum().sort_values("fecha")
