@@ -2088,7 +2088,8 @@ def argentina_holidays_for_years(years: list[int]) -> set[pd.Timestamp]:
         dates.update({pd.Timestamp("2026-11-09"), pd.Timestamp("2026-11-23")})
         # Calendario operativo de diciembre confirmado por el distribuidor.
         dates.discard(pd.Timestamp("2026-12-07"))
-        dates.update({pd.Timestamp("2026-12-08"), pd.Timestamp("2026-12-25")})
+        dates.discard(pd.Timestamp("2026-12-08"))
+        dates.update({pd.Timestamp("2026-12-25"), pd.Timestamp("2026-12-26")})
     return dates
 
 
@@ -2096,6 +2097,7 @@ def selling_day_weight(date_value: pd.Timestamp, holiday_dates: set[pd.Timestamp
     date_value = pd.Timestamp(date_value).normalize()
     december_overrides = {
         pd.Timestamp("2026-12-07"): 1.0,
+        pd.Timestamp("2026-12-08"): 1.0,
         pd.Timestamp("2026-12-24"): 0.5,
         pd.Timestamp("2026-12-31"): 0.5,
     }
