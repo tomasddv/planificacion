@@ -2086,11 +2086,21 @@ def argentina_holidays_for_years(years: list[int]) -> set[pd.Timestamp]:
         # Calendario operativo de noviembre confirmado por el distribuidor.
         dates = {day for day in dates if (day.year, day.month) != (2026, 11)}
         dates.update({pd.Timestamp("2026-11-09"), pd.Timestamp("2026-11-23")})
+        # Calendario operativo de diciembre confirmado por el distribuidor.
+        dates.discard(pd.Timestamp("2026-12-07"))
+        dates.update({pd.Timestamp("2026-12-08"), pd.Timestamp("2026-12-25")})
     return dates
 
 
 def selling_day_weight(date_value: pd.Timestamp, holiday_dates: set[pd.Timestamp]) -> float:
     date_value = pd.Timestamp(date_value).normalize()
+    december_overrides = {
+        pd.Timestamp("2026-12-07"): 1.0,
+        pd.Timestamp("2026-12-24"): 0.5,
+        pd.Timestamp("2026-12-31"): 0.5,
+    }
+    if date_value in december_overrides:
+        return december_overrides[date_value]
     if date_value in holiday_dates or date_value.weekday() == 6:
         return 0.0
     if date_value.weekday() == 5:
