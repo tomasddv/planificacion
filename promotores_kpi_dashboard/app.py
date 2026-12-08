@@ -1015,6 +1015,7 @@ def sku_options_for_business(ventas_df: pd.DataFrame, business: str):
         special_options.append("SIN ALCOHOL TODOS")
     if business in ("Todos", "CZA"):
         special_options.append("269 TODOS")
+        special_options.append("INNOVACIONES CORE TODOS")
     special_options.extend(dynamic_combo_promo_options(ventas_df if business != "Todos" else scoped))
     values = list(dict.fromkeys(special_options + values))
     return ["Todos"] + values
@@ -1109,13 +1110,23 @@ def sku_269_mask(ventas_df: pd.DataFrame):
     return beer_269 | combo_269
 
 
+def innovations_core_mask(ventas_df: pd.DataFrame):
+    description = ventas_df.get("articulo_descripcion", pd.Series("", index=ventas_df.index)).fillna("").str.upper()
+    brand = ventas_df.get("marca", pd.Series("", index=ventas_df.index)).fillna("").str.upper()
+    brahma_ft = (brand.str.contains(r"\bBRAHMA\b", regex=True, na=False) | description.str.contains(r"\bBRAHMA\b", regex=True, na=False)) & (
+        brand.str.contains(r"\bFT\b|FRESH TWIST|FRUIT TWIST", regex=True, na=False)
+        | description.str.contains(r"\bFT\b|FRESH TWIST|FRUIT TWIST", regex=True, na=False)
+    )
+    return sku_269_mask(ventas_df) | brahma_ft
+
+
 def sku_selection_mask(ventas_df: pd.DataFrame, selected_skus: list[str], include_components: bool = True):
     product = ventas_df["producto"].fillna("")
     brand = ventas_df["marca"].fillna("").str.upper()
     unified_brand = ventas_df.get("marca_unificada", pd.Series("", index=ventas_df.index)).fillna("").str.upper()
     search_text = ventas_df.get("sku_search_text", pd.Series("", index=ventas_df.index)).fillna("").str.upper()
     selected_upper = {str(sku).upper() for sku in selected_skus}
-    virtual_prefixes = ("PURE GOLD", "GATORADE", "PEPSI BLACK", "SIN ALCOHOL", "269 TODOS")
+    virtual_prefixes = ("PURE GOLD", "GATORADE", "PEPSI BLACK", "SIN ALCOHOL", "269 TODOS", "INNOVACIONES CORE")
     combo_descriptions = selected_combo_descriptions(selected_skus)
     combo_option_prefix_upper = COMBO_OPTION_PREFIX.upper()
     selected_upper_without_combos = {sku for sku in selected_upper if not sku.startswith(combo_option_prefix_upper)}
@@ -1224,6 +1235,8 @@ def sku_selection_mask(ventas_df: pd.DataFrame, selected_skus: list[str], includ
         mask = mask | sin_alcohol_mask(ventas_df)
     if "269 TODOS" in selected_upper_without_combos:
         mask = mask | sku_269_mask(ventas_df)
+    if "INNOVACIONES CORE TODOS" in selected_upper_without_combos:
+        mask = mask | innovations_core_mask(ventas_df)
 
     if latones_selected:
         mask = mask | latones_combo_mask(search_text)

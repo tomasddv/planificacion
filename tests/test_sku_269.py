@@ -9,7 +9,7 @@ from promotores_kpi_dashboard.dashboard_data import sin_alcohol_mask
 
 
 APP_FILE = Path(__file__).resolve().parents[1] / "promotores_kpi_dashboard" / "app.py"
-FUNCTIONS = {"sku_269_mask", "sku_selection_mask", "selected_combo_descriptions", "water_combo_mask", "beer_combo_mask", "nabs_combo_mask", "latones_combo_mask"}
+FUNCTIONS = {"sku_269_mask", "innovations_core_mask", "sku_selection_mask", "selected_combo_descriptions", "water_combo_mask", "beer_combo_mask", "nabs_combo_mask", "latones_combo_mask"}
 tree = ast.parse(APP_FILE.read_text(encoding="utf-8"))
 module = ast.Module(
     body=[node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in FUNCTIONS],
@@ -72,6 +72,25 @@ class Sku269Tests(unittest.TestCase):
         select = namespace["sku_selection_mask"]
         self.assertEqual(select(sales, ["BRAHMA TODOS"]).tolist(), [True, True])
         self.assertEqual(select(sales, ["QUILMES TODOS"]).tolist(), [True, True])
+
+    def test_innovations_core_includes_ft_without_changing_269(self):
+        sales = pd.DataFrame({
+            "articulo_codigo": ["63068", "32471", "900516", "900489", "31434"],
+            "articulo_descripcion": [
+                "QUILMES CLASICA CAN 4X6 269CC",
+                "BRAHMA FT LIMON CAN 4X6 473CC",
+                "COMBO BRAHMA FT",
+                "Copia COMBO BRAHMA FT",
+                "BRAHMA CAN 4X4 710CC",
+            ],
+            "marca": ["QUILMES CLASICA", "BRAHMA FT LIMON", "", "", "BRAHMA"],
+            "marca_unificada": ["QUILMES CLASICA", "BRAHMA FT LIMON", "", "", "BRAHMA"],
+            "producto": ["", "", "", "", ""],
+        })
+        sales["sku_search_text"] = sales["articulo_descripcion"]
+        select = namespace["sku_selection_mask"]
+        self.assertEqual(select(sales, ["269 TODOS"]).tolist(), [True, False, False, False, False])
+        self.assertEqual(select(sales, ["INNOVACIONES CORE TODOS"]).tolist(), [True, True, True, True, False])
 
 
 if __name__ == "__main__":
