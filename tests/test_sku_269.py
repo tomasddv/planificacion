@@ -60,6 +60,19 @@ class Sku269Tests(unittest.TestCase):
         })
         self.assertEqual(namespace["sku_selection_mask"](sales, ["SIN ALCOHOL TODOS"]).tolist(), [True, False])
 
+    def test_combo_900488_counts_for_each_confirmed_brand(self):
+        sales = pd.DataFrame({
+            "articulo_codigo": ["900517", "900488"],
+            "articulo_descripcion": ["COMBO BRAH&QUIL 269 cc SUR", "Copia COMBO BRAH&QUIL 269 cc SUR"],
+            "producto": ["", ""],
+            "marca": ["", ""],
+            "marca_unificada": ["", ""],
+            "sku_search_text": ["COMBO BRAH&QUIL 269 CC SUR", "COPIA COMBO BRAH&QUIL 269 CC SUR"],
+        })
+        select = namespace["sku_selection_mask"]
+        self.assertEqual(select(sales, ["BRAHMA TODOS"]).tolist(), [True, True])
+        self.assertEqual(select(sales, ["QUILMES TODOS"]).tolist(), [True, True])
+
 
 if __name__ == "__main__":
     unittest.main()

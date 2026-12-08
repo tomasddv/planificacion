@@ -578,7 +578,7 @@ def focus_sales(ventas: pd.DataFrame, focus: str, include_components: bool = Tru
     filtered = ventas.copy()
     component_codes = set()
     if include_components and focus != "Eficiencia de ventas":
-        components = component_sales()
+        components = component_sales(ventas)
         matching_components = focus_sales(components, focus, include_components=False)
         component_codes = set(matching_components["codigo"])
 

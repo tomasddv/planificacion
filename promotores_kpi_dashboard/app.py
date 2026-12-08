@@ -1137,6 +1137,8 @@ def sku_selection_mask(ventas_df: pd.DataFrame, selected_skus: list[str], includ
         mask = mask | description.isin(combo_descriptions)
     if brand_all_selections:
         mask = mask | brand.isin(brand_all_selections) | unified_brand.isin(brand_all_selections)
+        for brand_name in brand_all_selections:
+            mask = mask | brand.str.startswith(brand_name + " ") | unified_brand.str.startswith(brand_name + " ")
         water_combo = water_combo_mask(search_text)
         if any("ECO" in brand_name for brand_name in brand_all_selections):
             mask = mask | (water_combo & search_text.str.contains("ECO", regex=True, na=False))
@@ -1252,7 +1254,7 @@ def sku_selection_mask(ventas_df: pd.DataFrame, selected_skus: list[str], includ
                     & search_text.str.contains("473|L473|LATA|LATAS|CAN", regex=True, na=False)
                 )
     if include_components and selected_skus:
-        components = component_sales()
+        components = component_sales(ventas_df)
         component_matches = sku_selection_mask(components, selected_skus, include_components=False)
         combo_codes = components.loc[component_matches, "codigo"]
         mask = mask | ventas_df["articulo_codigo"].astype(str).isin(combo_codes)

@@ -27,6 +27,35 @@ class ComboCatalogTests(unittest.TestCase):
         components = component_sales()
         self.assertTrue(components.loc[components["codigo"].eq("900503"), "sku_search_text"].str.contains("PURE GOLD").any())
 
+    def test_confirmed_copy_inherits_original_components(self):
+        sold = pd.DataFrame({
+            "articulo_codigo": ["900517", "900488", "900485"],
+            "articulo_descripcion": [
+                "COMBO BRAH&QUIL 269 cc SUR",
+                "Copia COMBO BRAH&QUIL 269 cc SUR",
+                "Copia COMBO LATONES - BAJO DROP FEB",
+            ],
+        })
+        components = component_sales(sold)
+        inherited = components[components["codigo"].eq("900488")]
+        self.assertEqual(set(inherited["articulo_codigo"]), {"15624", "63068"})
+        self.assertFalse(components["codigo"].eq("900485").any())
+
+    def test_confirmed_copy_counts_in_core_focus(self):
+        sales = pd.DataFrame({
+            "articulo_codigo": ["900517", "900488", "900485"],
+            "articulo_descripcion": [
+                "COMBO BRAH&QUIL 269 cc SUR",
+                "Copia COMBO BRAH&QUIL 269 cc SUR",
+                "Copia COMBO LATONES - BAJO DROP FEB",
+            ],
+            "marca": ["", "", ""],
+            "division": ["", "", ""],
+            "calibre_unificado": ["", "", ""],
+            "sku_search_text": ["", "", ""],
+        })
+        self.assertEqual(focus_sales(sales, "Core")["articulo_codigo"].tolist(), ["900517", "900488"])
+
 
 if __name__ == "__main__":
     unittest.main()
