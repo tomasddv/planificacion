@@ -1016,6 +1016,7 @@ def sku_options_for_business(ventas_df: pd.DataFrame, business: str):
     if business in ("Todos", "CZA"):
         special_options.append("269 TODOS")
         special_options.append("INNOVACIONES CORE TODOS")
+        special_options.append("ANDES ORIGEN TODOS")
     special_options.extend(dynamic_combo_promo_options(ventas_df if business != "Todos" else scoped))
     values = list(dict.fromkeys(special_options + values))
     return ["Todos"] + values
@@ -1126,7 +1127,7 @@ def sku_selection_mask(ventas_df: pd.DataFrame, selected_skus: list[str], includ
     unified_brand = ventas_df.get("marca_unificada", pd.Series("", index=ventas_df.index)).fillna("").str.upper()
     search_text = ventas_df.get("sku_search_text", pd.Series("", index=ventas_df.index)).fillna("").str.upper()
     selected_upper = {str(sku).upper() for sku in selected_skus}
-    virtual_prefixes = ("PURE GOLD", "GATORADE", "PEPSI BLACK", "SIN ALCOHOL", "269 TODOS", "INNOVACIONES CORE")
+    virtual_prefixes = ("PURE GOLD", "GATORADE", "PEPSI BLACK", "SIN ALCOHOL", "269 TODOS", "INNOVACIONES CORE", "ANDES ORIGEN TODOS")
     combo_descriptions = selected_combo_descriptions(selected_skus)
     combo_option_prefix_upper = COMBO_OPTION_PREFIX.upper()
     selected_upper_without_combos = {sku for sku in selected_upper if not sku.startswith(combo_option_prefix_upper)}
@@ -1237,6 +1238,10 @@ def sku_selection_mask(ventas_df: pd.DataFrame, selected_skus: list[str], includ
         mask = mask | sku_269_mask(ventas_df)
     if "INNOVACIONES CORE TODOS" in selected_upper_without_combos:
         mask = mask | innovations_core_mask(ventas_df)
+    if "ANDES ORIGEN TODOS" in selected_upper_without_combos:
+        mask = mask | brand.str.startswith("ANDES ORIGEN") | unified_brand.str.startswith("ANDES ORIGEN")
+        mask = mask | search_text.str.contains(r"\bANDES\s+ORIGEN\b", regex=True, na=False)
+        mask = mask | (beer_combo_mask(search_text) & search_text.str.contains(r"\bANDES\b", regex=True, na=False) & ~search_text.str.contains(r"\bECO(?:\s+DE\s+LOS)?\s+ANDES\b|\bAGUA\b", regex=True, na=False))
 
     if latones_selected:
         mask = mask | latones_combo_mask(search_text)

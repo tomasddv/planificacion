@@ -65,8 +65,11 @@ def is_route_question(question: str) -> bool:
 
 def find_sku(question: str, options) -> str | None:
     normalized = normalize_text(question)
+    if "ANDES ORIGEN TODOS" in options and re.search(r"\bandes\b", normalized) and not re.search(r"\beco\s+de\s+los\s+andes\b", normalized):
+        return "ANDES ORIGEN TODOS"
     aliases = {
         "pure gold": "PURE GOLD TODOS",
+        "andes origen": "ANDES ORIGEN TODOS",
         "pepsi black": "PEPSI BLACK TODOS",
         "black": "PEPSI BLACK TODOS",
         "gatorade": "GATORADE TODOS",

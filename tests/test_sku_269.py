@@ -92,6 +92,17 @@ class Sku269Tests(unittest.TestCase):
         self.assertEqual(select(sales, ["269 TODOS"]).tolist(), [True, False, False, False, False])
         self.assertEqual(select(sales, ["INNOVACIONES CORE TODOS"]).tolist(), [True, True, True, True, False])
 
+    def test_andes_origen_group_excludes_eco_de_los_andes(self):
+        sales = pd.DataFrame({
+            "articulo_codigo": ["31206", "900481", "2439", "900444"],
+            "articulo_descripcion": ["ANDES ORIGEN RUBIA 710", "COMBO ANDES 710", "ECO DE LOS ANDES AGUA", "COMBO ECO ANDES AGUA"],
+            "producto": ["", "", "", ""],
+            "marca": ["ANDES ORIGEN RUBIA", "", "AGUAS ECO", ""],
+            "marca_unificada": ["ANDES ORIGEN", "", "ECO DE LOS ANDES", ""],
+            "sku_search_text": ["ANDES ORIGEN RUBIA 710", "COMBO ANDES 710", "ECO DE LOS ANDES AGUA", "COMBO ECO ANDES AGUA"],
+        })
+        self.assertEqual(namespace["sku_selection_mask"](sales, ["ANDES ORIGEN TODOS"]).tolist(), [True, True, False, False])
+
 
 if __name__ == "__main__":
     unittest.main()
