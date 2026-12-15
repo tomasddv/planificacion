@@ -379,6 +379,35 @@ def load_clientes(path: Path | None):
     return df
 
 
+def channel_from_subchannel(value: str) -> str:
+    subchannel = clean_text(value).upper()
+    if "AUTOSERV" in subchannel:
+        return "AS"
+    if subchannel.startswith("REG ") or subchannel.startswith("REF ") or subchannel.startswith("BASE ") or subchannel.startswith("KA ") or any(
+        term in subchannel for term in ("BAR", "CAFE/CONF", "COMIDAS", "PIZZERIA", "BOLICHE", "RESTAURANTE")
+    ):
+        return "REF"
+    if subchannel and not any(term in subchannel for term in ("CLIE PEOPLE", "INSTITUC", "MAYORISTA", "CONSUMIDOR FINAL", "E-COMMERCE")):
+        return "K+T"
+    return ""
+
+
+def load_client_channels(path: Path | None) -> pd.DataFrame:
+    columns = ["cliente", "canal"]
+    if path is None or not path.exists():
+        return pd.DataFrame(columns=columns)
+    report = pd.read_excel(path, dtype=str)
+    client_col = first_existing_column(report, ("CLIENTE",))
+    subchannel_col = first_existing_column(report, ("DESCRIPCION SUBCANAL", "DESCRIPCIÓN SUBCANAL"))
+    if client_col is None or subchannel_col is None:
+        return pd.DataFrame(columns=columns)
+    channels = pd.DataFrame({
+        "cliente": report[client_col].map(clean_code),
+        "canal": report[subchannel_col].map(channel_from_subchannel),
+    })
+    return channels[channels["cliente"].ne("")].drop_duplicates("cliente", keep="last")
+
+
 def load_ventas(path: Path, brand_map: pd.DataFrame, mix_map: pd.DataFrame, caliber_map: pd.DataFrame):
     venta = pd.read_csv(path, sep="\t", encoding="latin1", dtype=str, engine="python")
     df = pd.DataFrame(
@@ -440,6 +469,7 @@ def build_route_days(rutas: pd.DataFrame, fechas: list[pd.Timestamp], promotores
                     "razon_social": row["razon_social"],
                     "nombre_fantasia": row.get("nombre_fantasia", ""),
                     "licencia_alcohol": row.get("licencia_alcohol", ""),
+                    "canal": row.get("canal", ""),
                     "dia": DAY_COLS[fecha.weekday()],
                     "grupo_ruta": DAY_GROUPS.get(DAY_COLS[fecha.weekday()], "OTROS"),
                 }
@@ -466,6 +496,7 @@ def build_route_groups(rutas: pd.DataFrame, promotores: pd.DataFrame):
                     "razon_social": row["razon_social"],
                     "nombre_fantasia": row.get("nombre_fantasia", ""),
                     "licencia_alcohol": row.get("licencia_alcohol", ""),
+                    "canal": row.get("canal", ""),
                     "alta_fecha": row.get("alta_fecha", pd.NaT),
                     "dia": day_label,
                     "grupo_ruta": DAY_GROUPS.get(day_label, "OTROS"),
@@ -482,6 +513,7 @@ def build_route_groups(rutas: pd.DataFrame, promotores: pd.DataFrame):
                 "razon_social",
                 "nombre_fantasia",
                 "licencia_alcohol",
+                "canal",
                 "alta_fecha",
                 "dia",
                 "grupo_ruta",
@@ -543,6 +575,11 @@ def load_dataset(base_dir: str):
             ["vendedor", "cliente", "lu", "ma", "mi", "ju", "vi", "sa", "do"],
             keep="last",
         )
+    channels = load_client_channels(reporte_clientes_path)
+    rutas = rutas.merge(channels, on="cliente", how="left")
+    ventas = ventas.merge(channels, on="cliente", how="left")
+    rutas["canal"] = rutas["canal"].fillna("")
+    ventas["canal"] = ventas["canal"].fillna("")
     fechas = sorted(ventas["fecha"].dropna().unique())
     rutas_dia = build_route_days(rutas, fechas, promotores)
     rutas_grupo = build_route_groups(rutas, promotores)

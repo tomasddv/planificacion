@@ -1678,8 +1678,6 @@ fechas = [pd.Timestamp(f).date() for f in dataset["fechas"]]
 st.caption(f"Venta diaria: {Path(dataset['sources']['ventas']).name} · última fecha cargada: {max(fechas)}")
 options = kpi_options()
 group_order = ["LUJU", "MAVI", "MISA", "DO", "OTROS"]
-route_groups = [g for g in group_order if g in set(rutas_grupo["grupo_ruta"].dropna().unique())]
-route_options = ["Todas"] + route_groups
 
 view = st.radio(
     "Vista",
@@ -1688,6 +1686,16 @@ view = st.radio(
     label_visibility="collapsed",
     key="main_view",
 )
+selected_channel = st.selectbox("Canal", ["Todos", "AS", "K+T", "REF"], key="main_channel")
+if selected_channel != "Todos":
+    rutas_grupo = rutas_grupo[rutas_grupo["canal"].eq(selected_channel)].copy()
+    rutas_dia = rutas_dia[rutas_dia["canal"].eq(selected_channel)].copy()
+    ventas = ventas[ventas["canal"].eq(selected_channel)].copy()
+    promotores = promotores[promotores["vendedor"].isin(rutas_grupo["vendedor"])].copy()
+    if rutas_grupo.empty:
+        st.info("No hay clientes de este canal en la cartera cargada.")
+route_groups = [g for g in group_order if g in set(rutas_grupo["grupo_ruta"].dropna().unique())]
+route_options = ["Todas"] + route_groups
 
 if view == "Asistente":
     st.subheader("Asistente comercial")
@@ -2475,7 +2483,8 @@ if view in ("No compradores SKU", "Clientes con compra"):
     sku_filtered = apply_promoter_filter(sku_filtered, sku_promoter)
     if view == "Clientes con compra":
         show_all_buyers = (
-            sku_route == "Todas"
+            selected_channel == "Todos"
+            and sku_route == "Todas"
             and sku_supervisor == "Todos"
             and sku_promoter == "Todos"
             and sku_license == "Todas"
@@ -2534,7 +2543,7 @@ if view in ("No compradores SKU", "Clientes con compra"):
 
     st.subheader("Clientes no compradores por negocio / SKU")
     st.caption(sku_label)
-    show_sales_total = sku_route == "Todas" and sku_supervisor == "Todos" and sku_promoter == "Todos" and sku_license == "Todas"
+    show_sales_total = selected_channel == "Todos" and sku_route == "Todas" and sku_supervisor == "Todos" and sku_promoter == "Todos" and sku_license == "Todas"
     sku_metric_cols = st.columns(5 if show_sales_total else 4)
     sku_metric_cols[0].metric("Clientes en ruta", f"{route_customer_count(sku_rutas_base, sku_route):,}")
     if show_sales_total:
