@@ -26,6 +26,7 @@ def test_missing_objectives_invalidates_sales_cache(tmp_path, monkeypatch):
     (target / "ventadiaria.txt").write_text("sales")
     calls = []
     import gdown
+    monkeypatch.setattr(app, "download_daily_from_drive", lambda *args: False)
 
     monkeypatch.setattr(gdown, "download", lambda **kwargs: calls.append(kwargs))
     monkeypatch.setattr(gdown, "download_folder", lambda **kwargs: [])

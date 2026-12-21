@@ -38,7 +38,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_DRIVE_URL = "https://drive.google.com/drive/folders/1cukgXLUaPsEDK_yD7tSwgaBFZAbiDUot?usp=drive_link"
 DEFAULT_DRIVE_FILE_IDS = {
     "OBJETIVOS.xlsx": "1PI4e-f1Qw4jlIlMlky4Ay-LKRQGdXJuy",
-    "ventadiaria.txt": "1I-vewZKeotS02twpDgSnmAbYjKT4mlXG",
+    "ventadiaria.txt": "1oTjsLl5Ku0cR0tavZCPQM--GzRYKRYg2",
     "venta anual.txt": "16-AIn2Sp0TODYXKXaM2duX2pEw4TRPAV",
     "venta junio 2026.txt": "1t3Qck9PMkvq4qp6XNynVUAGV1REP8NqD",
     "venta JULIO.txt": "1nMCKcAXe7n_ROsJtbtgSuqik5pR4VdCW",
@@ -224,6 +224,24 @@ def drive_cache_is_fresh(folder: Path, max_age_seconds: int = 900) -> bool:
     return folder.exists() and time.time() - folder.stat().st_mtime < max_age_seconds
 
 
+def valid_daily_header(header: bytes) -> bool:
+    header = header.lower()
+    return b"\t" in header and b"cantidades totales" in header and b"cod. cliente" in header
+
+
+def download_daily_from_drive(file_id: str, output: Path) -> bool:
+    url = "https://drive.google.com/uc?export=download&id=" + file_id
+    try:
+        with urllib.request.urlopen(url, timeout=45) as response:
+            content = response.read()
+        if not valid_daily_header(content.split(b"\n", 1)[0]):
+            return False
+        output.write_bytes(content)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def resolve_google_drive_folder(secret_name: str, folder_name: str, force_refresh: bool = False) -> Path | None:
     url = secret_or_env(secret_name, DEFAULT_DRIVE_URL)
     if not url:
@@ -269,6 +287,7 @@ def resolve_google_drive_folder(secret_name: str, folder_name: str, force_refres
 
     def download_by_id(file_id: str, output: Path, label: str) -> None:
         normalized = normalized_drive_filename(output.name)
+        daily = output.suffix.lower() in VALID_EXTENSIONS and clean_name(output.stem).replace("_", "") == "ventadiaria"
         historical = "VENTA" in normalized and "DIARIA" not in normalized.replace(" ", "")
         previous = target / output.name
         if historical and previous.exists() and previous.stat().st_size > 0:
@@ -276,7 +295,13 @@ def resolve_google_drive_folder(secret_name: str, folder_name: str, force_refres
             downloaded_ids.add(file_id)
             return
         try:
-            gdown.download(id=file_id, output=str(output), quiet=True, use_cookies=False)
+            if not (daily and download_daily_from_drive(file_id, output)):
+                gdown.download(id=file_id, output=str(output), quiet=True, use_cookies=False)
+            if daily and output.exists():
+                with output.open("rb") as source:
+                    valid = valid_daily_header(source.readline(8192))
+                if not valid:
+                    output.unlink()
             if output.exists() and output.stat().st_size > 0:
                 download_notes.append(f"{label}: actualizado")
                 downloaded_ids.add(file_id)
@@ -285,26 +310,40 @@ def resolve_google_drive_folder(secret_name: str, folder_name: str, force_refres
         except Exception as exc:
             download_notes.append(f"{label}: {exc}")
 
+    listed_daily = False
     try:
+        try:
+            drive_files = list(gdown.download_folder(url=url, output=str(tmp_target), quiet=True, use_cookies=False, skip_download=True) or [])
+        except Exception as exc:
+            drive_files = []
+            download_notes.append(f"carpeta Drive: {exc}")
+        for file in drive_files:
+            name = Path(str(file.path)).name
+            if name.lower() == "ventadiaria.txt":
+                listed_daily = True
+                download_by_id(file.id, tmp_target / "ventadiaria.txt", name)
+                break
         if google_drive_folder_id(url) == google_drive_folder_id(DEFAULT_DRIVE_URL):
             for local_name, file_id in DEFAULT_DRIVE_FILE_IDS.items():
                 if "DIARIA" in normalized_drive_filename(local_name).replace(" ", ""):
                     continue
                 download_by_id(file_id, tmp_target / local_name, local_name)
-        try:
-            drive_files = gdown.download_folder(url=url, output=str(tmp_target), quiet=True, use_cookies=False, skip_download=True)
-            for file in drive_files or []:
-                local_name = Path(str(file.path)).name
-                if file.id in downloaded_ids or not wanted_drive_file(local_name):
-                    continue
-                download_by_id(file.id, tmp_target / local_name, local_name)
-        except Exception as exc:
-            download_notes.append(f"carpeta Drive: {exc}")
+        for file in drive_files:
+            local_name = Path(str(file.path)).name
+            if local_name.lower() == "ventadiaria.txt" or file.id in downloaded_ids or not wanted_drive_file(local_name):
+                continue
+            download_by_id(file.id, tmp_target / local_name, local_name)
     except Exception as exc:
         download_notes.append(f"Drive: {exc}")
 
-    if not exact_daily_files_in_folder(tmp_target) and google_drive_folder_id(url) == google_drive_folder_id(DEFAULT_DRIVE_URL):
+    cached_daily = exact_daily_files_in_folder(target)
+    if not exact_daily_files_in_folder(tmp_target) and not cached_daily and not listed_daily and google_drive_folder_id(url) == google_drive_folder_id(DEFAULT_DRIVE_URL):
         download_by_id(DEFAULT_DRIVE_FILE_IDS["ventadiaria.txt"], tmp_target / "ventadiaria.txt", "ventadiaria.txt")
+
+    if not exact_daily_files_in_folder(tmp_target) and cached_daily:
+        shutil.rmtree(tmp_target, ignore_errors=True)
+        st.sidebar.warning("No pude actualizar ventadiaria.txt desde Drive. Se muestra la ultima copia disponible.")
+        return target
 
     if tmp_target.exists() and has_sales_files(tmp_target):
         if target.exists():
@@ -3393,19 +3432,6 @@ def main() -> None:
     st.session_state["force_data_refresh"] = False
     actual_files = exact_daily_files_in_folder(data_dir)
     actual_sales_file = max(actual_files, key=lambda path: path.stat().st_mtime) if actual_files else None
-    if actual_sales_file is None:
-        try:
-            direct_url = "https://drive.google.com/uc?export=download&id=" + DEFAULT_DRIVE_FILE_IDS["ventadiaria.txt"]
-            with urllib.request.urlopen(direct_url, timeout=45) as response:
-                content = response.read()
-            if b"\t" not in content[:4096] or b"<html" in content[:4096].lower():
-                raise ValueError("Drive no devolvio un TXT de venta valido")
-            data_dir.mkdir(parents=True, exist_ok=True)
-            recovery_path = data_dir / "ventadiaria.txt"
-            recovery_path.write_bytes(content)
-            actual_sales_file = recovery_path
-        except Exception as exc:
-            st.error(f"No pude descargar ventadiaria.txt de Drive: {exc}")
     closed_sales_files = closed_sales_files_in_folder(data_dir, actual_sales_file)
     closed_period_options = {closed_period_label(path): path for path in closed_sales_files}
     period_choice = st.sidebar.selectbox(
