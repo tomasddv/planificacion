@@ -22,6 +22,7 @@ def test_current_objectives_preferred_over_newer_backup(tmp_path):
 def test_missing_objectives_invalidates_sales_cache(tmp_path, monkeypatch):
     monkeypatch.setattr(app, "PROJECT_ROOT", tmp_path)
     target = tmp_path / ".cloud_data" / "planificacion"
+    monkeypatch.setattr(app, "download_workbook_from_drive", lambda *args: False)
     target.mkdir(parents=True)
     (target / "ventadiaria.txt").write_text("sales")
     calls = []

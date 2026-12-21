@@ -10,6 +10,7 @@ import traceback
 import unicodedata
 import urllib.error
 import urllib.request
+import zipfile
 from source_info import SourceInfo
 from pathlib import Path
 
@@ -38,6 +39,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_DRIVE_URL = "https://drive.google.com/drive/folders/1cukgXLUaPsEDK_yD7tSwgaBFZAbiDUot?usp=drive_link"
 DEFAULT_DRIVE_FILE_IDS = {
     "OBJETIVOS.xlsx": "1PI4e-f1Qw4jlIlMlky4Ay-LKRQGdXJuy",
+    "AUXILIARES.xlsx": "1zXhbWtT7K1tY43MmYz7oTTYifMgmLyFT",
     "ventadiaria.txt": "1oTjsLl5Ku0cR0tavZCPQM--GzRYKRYg2",
     "venta anual.txt": "16-AIn2Sp0TODYXKXaM2duX2pEw4TRPAV",
     "venta junio 2026.txt": "1t3Qck9PMkvq4qp6XNynVUAGV1REP8NqD",
@@ -242,6 +244,18 @@ def download_daily_from_drive(file_id: str, output: Path) -> bool:
         return False
 
 
+def download_workbook_from_drive(file_id: str, output: Path) -> bool:
+    try:
+        with urllib.request.urlopen("https://drive.google.com/uc?export=download&id=" + file_id, timeout=30) as response:
+            content = response.read()
+        with zipfile.ZipFile(io.BytesIO(content)) as workbook:
+            workbook.getinfo("xl/workbook.xml")
+        output.write_bytes(content)
+        return True
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+        return False
+
+
 def resolve_google_drive_folder(secret_name: str, folder_name: str, force_refresh: bool = False) -> Path | None:
     url = secret_or_env(secret_name, DEFAULT_DRIVE_URL)
     if not url:
@@ -250,7 +264,7 @@ def resolve_google_drive_folder(secret_name: str, folder_name: str, force_refres
     target = PROJECT_ROOT / ".cloud_data" / folder_name
     refresh = force_refresh or truthy(secret_or_env("FORCE_GDRIVE_REFRESH", "false"))
     has_files = has_sales_files(target)
-    if has_files and exact_daily_files_in_folder(target) and latest_objectives_file_in_folder(target) is not None and drive_cache_is_fresh(target) and not refresh:
+    if has_files and exact_daily_files_in_folder(target) and latest_objectives_file_in_folder(target) is not None and latest_auxiliary_file_in_folder(target) is not None and drive_cache_is_fresh(target) and not refresh:
         return target
 
     try:
@@ -295,8 +309,11 @@ def resolve_google_drive_folder(secret_name: str, folder_name: str, force_refres
             downloaded_ids.add(file_id)
             return
         try:
-            if not (daily and download_daily_from_drive(file_id, output)):
+            workbook = normalized in {"OBJETIVOS.XLSX", "AUXILIARES.XLSX"}
+            if not ((daily and download_daily_from_drive(file_id, output)) or (workbook and download_workbook_from_drive(file_id, output))):
                 gdown.download(id=file_id, output=str(output), quiet=True, use_cookies=False)
+            if workbook and output.exists() and not zipfile.is_zipfile(output):
+                output.unlink()
             if daily and output.exists():
                 with output.open("rb") as source:
                     valid = valid_daily_header(source.readline(8192))
@@ -323,9 +340,13 @@ def resolve_google_drive_folder(secret_name: str, folder_name: str, force_refres
                 listed_daily = True
                 download_by_id(file.id, tmp_target / "ventadiaria.txt", name)
                 break
+        for file in drive_files:
+            name = Path(str(file.path)).name
+            if name.lower() in {"objetivos.xlsx", "auxiliares.xlsx"}:
+                download_by_id(file.id, tmp_target / name.upper().replace(".XLSX", ".xlsx"), name)
         if google_drive_folder_id(url) == google_drive_folder_id(DEFAULT_DRIVE_URL):
             for local_name, file_id in DEFAULT_DRIVE_FILE_IDS.items():
-                if "DIARIA" in normalized_drive_filename(local_name).replace(" ", ""):
+                if (tmp_target / local_name).exists() or "DIARIA" in normalized_drive_filename(local_name).replace(" ", ""):
                     continue
                 download_by_id(file_id, tmp_target / local_name, local_name)
         for file in drive_files:

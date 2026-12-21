@@ -7,6 +7,7 @@ import gdown
 def test_refresh_prefers_current_inventory_id(tmp_path, monkeypatch):
     monkeypatch.setattr(app, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(app, "secret_or_env", lambda key, default: default)
+    monkeypatch.setattr(app, "download_workbook_from_drive", lambda *args: False)
     monkeypatch.setattr(gdown, "download_folder", lambda **kw: [
         SimpleNamespace(id="older", path="venta noviembre.txt"),
         SimpleNamespace(id="live", path="ventadiaria.txt"),
@@ -26,6 +27,7 @@ def test_refresh_prefers_current_inventory_id(tmp_path, monkeypatch):
 
 
 def test_failed_refresh_keeps_cached_actual(tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "download_workbook_from_drive", lambda *args: False)
     monkeypatch.setattr(app, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(app, "secret_or_env", lambda key, default: default)
     target = tmp_path / ".cloud_data" / "planificacion"
