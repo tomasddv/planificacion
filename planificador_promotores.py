@@ -524,6 +524,16 @@ def build_focus_progress(edited: pd.DataFrame, days: pd.DataFrame, sales: pd.Dat
     for column in ["real", "media_real", "acum_actual", "acum_ant"]:
         work[column] = pd.to_numeric(work[column], errors="coerce").fillna(0.0)
 
+    for offset in (7, 14):
+        column = f"venta_{offset}"
+        target_date = pd.Timestamp(selected_date).normalize() - pd.Timedelta(days=offset)
+        work[column] = np.nan
+        if not sales.empty and sales["fecha"].eq(target_date).any():
+            previous = focus_sales(sales[sales["fecha"].eq(target_date)], focus).copy()
+            previous["promotor_key"] = previous["promotor"].map(normalize_promoter)
+            totals = previous.groupby("promotor_key")["hl"].sum(min_count=1)
+            work[column] = work["promotor_key"].map(totals).fillna(0.0)
+
     day_lookup = days[["supervisor", "restan"]].drop_duplicates("supervisor") if not days.empty else pd.DataFrame(columns=["supervisor", "restan"])
     work = work.merge(day_lookup, on="supervisor", how="left")
     work["media_necesaria"] = np.where(
@@ -789,11 +799,13 @@ def pct_class(value: object) -> str:
 
 
 def render_progress_table(focus: str, progress: pd.DataFrame) -> None:
-    headers = ["", "PLANIFICADO", "REAL", "AVANCE", "MEDIA NEC.", "MEDIA REAL", "VS MEDIA NEC.", "VS MEDIA REAL"]
+    headers = ["", "PLANIFICADO", "REAL", "VENTA -7 DIAS", "VENTA -14 DIAS", "AVANCE", "MEDIA NEC.", "MEDIA REAL", "VS MEDIA NEC.", "VS MEDIA REAL"]
     percent_cols = {"AVANCE", "VS MEDIA NEC.", "VS MEDIA REAL"}
     total = {
         "PLANIFICADO": progress["planificado"].sum(min_count=1),
         "REAL": progress["real"].sum(min_count=1),
+        "VENTA -7 DIAS": progress["venta_7"].sum(min_count=1),
+        "VENTA -14 DIAS": progress["venta_14"].sum(min_count=1),
         "MEDIA NEC.": progress["media_necesaria"].sum(min_count=1),
         "MEDIA REAL": progress["media_real"].sum(min_count=1),
     }
@@ -805,7 +817,7 @@ def render_progress_table(focus: str, progress: pd.DataFrame) -> None:
     total_cells = ["<td>TOTAL</td>"]
     for column in headers[1:]:
         cls = pct_class(total[column]) if column in percent_cols else ""
-        value = f"{total[column]:.0f}%" if column in percent_cols and not pd.isna(total[column]) else format_number(total[column])
+        value = "Sin datos" if column.startswith("VENTA -") and pd.isna(total[column]) else f"{total[column]:.0f}%" if column in percent_cols and not pd.isna(total[column]) else format_number(total[column])
         total_cells.append(f"<td class='{cls}'>{value}</td>")
     rows.append(f"<tr class='total-row'>{''.join(total_cells)}</tr>")
 
@@ -818,6 +830,8 @@ def render_progress_table(focus: str, progress: pd.DataFrame) -> None:
         supervisor_values = {
             "PLANIFICADO": group["planificado"].sum(min_count=1),
             "REAL": group["real"].sum(min_count=1),
+            "VENTA -7 DIAS": group["venta_7"].sum(min_count=1),
+            "VENTA -14 DIAS": group["venta_14"].sum(min_count=1),
             "MEDIA NEC.": group["media_necesaria"].sum(min_count=1),
             "MEDIA REAL": group["media_real"].sum(min_count=1),
         }
@@ -840,7 +854,7 @@ def render_progress_table(focus: str, progress: pd.DataFrame) -> None:
         for column in headers[1:]:
             cls = pct_class(supervisor_values[column]) if column in percent_cols else ""
             value = (
-                f"{supervisor_values[column]:.0f}%"
+                "Sin datos" if column.startswith("VENTA -") and pd.isna(supervisor_values[column]) else f"{supervisor_values[column]:.0f}%"
                 if column in percent_cols and not pd.isna(supervisor_values[column])
                 else format_number(supervisor_values[column])
             )
@@ -851,6 +865,8 @@ def render_progress_table(focus: str, progress: pd.DataFrame) -> None:
                 row["promotor"],
                 format_number(row["planificado"]),
                 format_number(row["real"]),
+                "Sin datos" if pd.isna(row["venta_7"]) else format_number(row["venta_7"]),
+                "Sin datos" if pd.isna(row["venta_14"]) else format_number(row["venta_14"]),
                 "-" if pd.isna(row["avance"]) else f"{row['avance']:.0f}%",
                 format_number(row["media_necesaria"]),
                 format_number(row["media_real"]),
@@ -926,10 +942,12 @@ def render_progress_table(focus: str, progress: pd.DataFrame) -> None:
         }}
         </style>
         <div class="progress-title">{focus}</div>
+        <div style="overflow-x:auto">
         <table class="progress-table">
             <thead><tr>{header_cells}</tr></thead>
             <tbody>{''.join(rows)}</tbody>
         </table>
+        </div>
         """,
         unsafe_allow_html=True,
     )
